@@ -13,6 +13,7 @@ Chess in your browser. No sign-up, nothing to install.
 - **Clocks and premoves.** From 1 to 30 minutes, with or without increment. Queue as many premoves as you like.
 - **Game review.** Accuracy for both players, an evaluation graph and a rating for every move.
 - **Your games from elsewhere.** Paste a PGN to review it and keep it in the archive.
+- **Practice.** Go back to the mistakes in your reviewed games and find a better move. Solved positions come back after longer and longer breaks.
 - **Archive.** The last 200 games with their reviews, saved in your browser. Export them to a file to move them or keep them safe.
 - **Free board.** Load a FEN or try out lines from any game, and see the engine's three best lines.
 
@@ -49,6 +50,7 @@ The players' browsers keep the clocks, so this suits friendly games, not tournam
 | `public/app.js` | Interface, game flow, review and online play |
 | `public/shared.js` | Saved data shared between tabs |
 | `public/games.js` | PGN reading, saved reviews and backups |
+| `public/train.js` | Practice on your mistakes: what to ask and when |
 | `public/online.js` | Rules for online endings, and who is connected |
 | `public/mqtt.min.js` | [MQTT.js](https://github.com/mqttjs/MQTT.js) 5.10.1, unmodified (MIT) |
 | `public/data.js` | Bots, time controls, themes and openings |
@@ -59,7 +61,7 @@ The players' browsers keep the clocks, so this suits friendly games, not tournam
 ## Tests
 
 ```
-npm test                  # rules (perft, draws, mates, openings), saved data, PGN, backups, online endings, server
+npm test                  # rules (perft, draws, mates, openings), saved data, PGN, backups, practice, online endings, server
 node test/levels.js 6 12  # 12 games between the two strongest bots
 ```
 

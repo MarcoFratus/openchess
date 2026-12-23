@@ -55,12 +55,12 @@ function GameFiles(E, { whys, bots }) {
       const o = { mode, bot: mode === 'bot' ? x.bot : null, me: x.me === 'b' ? 'b' : 'w', tc, rated: !!x.rated, start, when: x.when, result: { winner: r.winner, why: r.why }, moves };
       if (num(r.delta) && ['bullet', 'blitz', 'rapid'].includes(r.cat)) { o.result.delta = r.delta; o.result.cat = r.cat; }
       if (typeof x.gid === 'string' && /^[\w-]{1,60}$/.test(x.gid)) o.gid = x.gid;
-      if (mode === 'pgn') { o.names = [0, 1].map(i => String(x.names?.[i] || ['White', 'Black'][i]).slice(0, 60)); o.elos = [0, 1].map(i => num(x.elos?.[i]) ? x.elos[i] : null); o.date = DATE.test(x.date) ? x.date : null; }
+      if (mode === 'pgn') { o.names = [0, 1].map(i => String(x.names?.[i] || ['White', 'Black'][i]).slice(0, 60)); o.elos = [0, 1].map(i => num(x.elos?.[i]) ? x.elos[i] : null); o.date = DATE.test(x.date) ? x.date : null; o.side = x.side === 'w' || x.side === 'b' ? x.side : null; }
       if (unpack(x.review, moves.length)) o.review = { e: x.review.e, m: x.review.m, a: x.review.a };
       return o;
     } catch { return null; }
   }
-  const backup = (hist, elo) => JSON.stringify({ app: 'openchess', version: 1, saved: Date.now(), elo, hist });
+  const backup = (hist, elo, train = {}) => JSON.stringify({ app: 'openchess', version: 1, saved: Date.now(), elo, hist, train });
   // Adds the games that are missing here. The ratings come from whichever side played the latest rated game.
   function restore(txt, hist, elo) {
     let o; try { o = JSON.parse(txt); } catch { }
@@ -70,7 +70,7 @@ function GameFiles(E, { whys, bots }) {
     for (const x of good) { const y = mine.get(idOf(x)); if (!y) { mine.set(idOf(x), x); added++; } else if (!y.review && x.review && y.moves.length === x.moves.length) mine.set(idOf(x), { ...y, review: x.review }); }
     const latest = h => Math.max(0, ...h.filter(x => x.result.delta != null).map(x => x.when)), next = { ...elo };
     const newer = latest(good) > latest(hist); if (newer) for (const k in next) if (num(o.elo?.[k])) next[k] = Math.round(Math.max(100, Math.min(4000, o.elo[k])));
-    return { hist: [...mine.values()].sort((a, b) => b.when - a.when).slice(0, MAX), elo: next, added, bad: list.length - good.length, rated: newer };
+    return { hist: [...mine.values()].sort((a, b) => b.when - a.when).slice(0, MAX), elo: next, added, bad: list.length - good.length, rated: newer, train: o.train };
   }
   return { MAX, KINDS, idOf, read, pack, unpack, clean, backup, restore };
 }

@@ -31,6 +31,7 @@
       <button role="tab" data-tab="new">Play</button>
       <button role="tab" data-tab="game">Game</button>
       <button role="tab" data-tab="review">Analysis</button>
+      <button role="tab" data-tab="train">Train</button>
       <button role="tab" data-tab="history">Archive</button>
     </nav>
 
@@ -63,10 +64,16 @@
       <form id="load"><label for="loadin">Load a FEN position or a PGN game</label><textarea id="loadin" rows="3" spellcheck="false"></textarea><button>Open</button><p id="loaderr" role="alert"></p></form>
     </div>
 
+    <div class="pane" data-pane="train">
+      <div id="train"></div>
+      <form id="trainform" hidden><label for="trainin">Type a move</label><input id="trainin" autocomplete="off" spellcheck="false" placeholder="e4, Nf3, O-O"><button>Try</button></form>
+      <div class="acts" id="trainacts"></div>
+    </div>
+
     <div class="pane" data-pane="history">
       <div id="hist"></div>
       <h2>Backup</h2>
-      <p class="note">The archive and the ratings are saved only in this browser. A backup file moves them to another one.</p>
+      <p class="note">The archive and the ratings are saved only in this browser. A backup file moves them to another one, with your practice.</p>
       <div class="acts"><button data-act="backup">Export</button><button data-act="restore">Import</button></div>
       <input type="file" id="backupfile" accept=".json,application/json" hidden>
     </div>
@@ -96,6 +103,7 @@
 <script src="shared.js"></script>
 <script src="games.js"></script>
 <script src="online.js"></script>
+<script src="train.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
