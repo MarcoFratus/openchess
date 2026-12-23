@@ -21,7 +21,9 @@ function openStore(storage, key, D, live, oldKey) {
   };
   // sets a field aside in this tab only: the saved value stays for the tab that is using it
   const release = k => { const v = D[k]; D[k] = null; seen[k] = 'null'; return v; };
-  return { pull, save, release };
+  // takes a released field back: from here on, clearing it in this tab clears the saved value too
+  const reclaim = (k, v) => { D[k] = v; seen[k] = JSON.stringify(v); };
+  return { pull, save, release, reclaim };
 }
 
 // Does the ending declared by one player count? s: who declares it, o: the other one, own: declared by this browser.

@@ -107,7 +107,8 @@ async function botTurn() {
   const pause = Math.min(400 + Math.random() * 1100, left / 45) - (performance.now() - t);
   setTimeout(() => { if (g === G && !g.result && g.turnId === id) commit(u); }, Math.max(0, pause));
 }
-const WHY = { mate: 'by checkmate', resign: 'by resignation', time: 'on time', stalemate: 'by stalemate', repetition: 'by threefold repetition', fifty: 'by the 50-move rule', material: 'by insufficient material', agreed: 'by agreement', abort: 'game aborted', timeweak: 'by timeout: the opponent has no mating material' };
+const WHY = { mate: 'by checkmate', resign: 'by resignation', time: 'on time', stalemate: 'by stalemate', repetition: 'by threefold repetition', fifty: 'by the 50-move rule', material: 'by insufficient material', agreed: 'by agreement', abort: 'game aborted', timeweak: 'by timeout: the opponent has no mating material', pgn: 'imported', open: 'imported, no result' };
+const F = GameFiles(E, { whys: Object.keys(WHY), bots: BOTS.length });
 function finish(winner, why) {
   if (G.result) return; saved.pull();
   if (running() && why !== 'time' && why !== 'timeweak') G.clk[ix(turn())] = timeLeft(turn());
@@ -119,7 +120,7 @@ function finish(winner, why) {
     D.elo[k] = Math.max(100, D.elo[k] + d); G.result.delta = d; G.result.cat = k;
   }
   if (!G.gid || !D.hist.some(x => x.gid === G.gid)) D.hist.unshift({ mode: G.mode, gid: G.gid, bot: G.bot, me: G.me, tc: G.tc, rated: G.rated, start: G.start, when: G.when, result: G.result, moves: G.recs.map(({ uci, clk }) => ({ uci, clk })) });
-  D.hist.length = Math.min(60, D.hist.length); saveCur();
+  D.hist.length = Math.min(F.MAX, D.hist.length); saveCur();
   sound('end'); view = last(); render(); overDialog();
 }
 function flagFall(c) {
@@ -129,6 +130,7 @@ function flagFall(c) {
   }
   const w = other(c); G.pos.weak(ix(w)) ? finish(null, 'timeweak') : finish(w, 'time'); }
 function resultText(r = G.result, g = G) {
+  if (g.mode === 'pgn') return [r.winner ? r.winner === 'w' ? 'White wins' : 'Black wins' : r.why === 'open' ? 'No result' : 'Draw', ['pgn', 'open'].includes(r.why) ? '' : WHY[r.why]];
   if (!r.winner) return ['Draw', WHY[r.why]];
   return [g.mode === 'bot' || g.mode === 'online' ? (r.winner === g.me ? 'You won' : 'You lost') : r.winner === 'w' ? 'White wins' : 'Black wins', WHY[r.why]];
 }
@@ -319,7 +321,7 @@ function player(el, c) {
   const o = other(c), sum = k => Object.keys(PV).reduce((a, t) => a + PV[t] * (have[k][t] || 0), 0), diff = sum(c) - sum(o);
   const caps = 'PNBRQ'.split('').map(t => { const n = Math.max(0, CNT[t] - (have[o][t] || 0)); return Array.from({ length: n }, (_, i) => `<i class="${i === n - 1 ? 'gap' : ''}" style='background-image:${PIECES[o + t]}'></i>`).join(''); }).join('');
   const bot = G.mode === 'bot' && c !== G.me ? BOTS[G.bot] : null, side = c === 'w' ? 'White' : 'Black';
-  const name = bot ? `${bot.name} <span>${bot.elo}</span>` : G.mode === 'online' ? c === G.me ? 'You' : RIVAL : G.mode === 'bot' ? `You${G.tc ? ` <span>${D.elo[cat(G.tc)]}</span>` : ''}` : side;
+  const name = bot ? `${bot.name} <span>${bot.elo}</span>` : G.mode === 'online' ? c === G.me ? 'You' : RIVAL : G.mode === 'pgn' ? esc(G.names[ix(c)]) + (G.elos[ix(c)] ? ` <span>${G.elos[ix(c)]}</span>` : '') : G.mode === 'bot' ? `You${G.tc ? ` <span>${D.elo[cat(G.tc)]}</span>` : ''}` : side;
   el.innerHTML = `<div class="ava" style='background-color:${bot ? bot.hue : c === 'w' ? '#8fb3ba' : '#dfe7e6'};background-image:${PIECES[c + (bot ? 'PPNBRQK'[G.bot] : 'K')]}'></div><div class="who"><b>${name}</b><div class="caps">${caps}${diff > 0 ? `<em>+${diff}</em>` : ''}</div></div>${G.tc && G.mode !== 'free' ? `<div class="clock" data-c="${c}"></div>` : ''}`;
 }
 function openingName() {
@@ -364,7 +366,7 @@ function render() {
   $('#status').textContent = statusText();
   const mine = !duel() || turn() === G.me;
   $('#typed').hidden = !(playing() || G.mode === 'free');
-  $('#acts').innerHTML = G.mode === 'free' ? btn('new', 'New game', 'main') + btn('review', 'View analysis') : G.result
+  $('#acts').innerHTML = G.mode === 'free' ? btn('new', 'New game', 'main') + btn('review', 'View analysis') : G.mode === 'pgn' ? btn('review', 'Review', 'main') + btn('new', 'New game') + btn('pgn', 'Copy PGN') : G.result
     ? btn('rematch', G.mode === 'online' && rematchAsked() ? 'Accept rematch' : 'Rematch', 'main') + btn('review', 'Review') + btn('pgn', 'Copy PGN')
     : (last() < 2 && !G.idle ? btn('abort', 'Abort game') : G.idle ? '' : btn('resign', 'Resign')) + btn('draw', offered() ? 'Accept draw' : 'Offer draw', offered() ? 'main' : '', G.mode === 'online' ? last() < 2 : !mine || last() < 2) + (G.rated ? '' : btn('undo', 'Take back', '', last() < (G.mode === 'bot' && mine ? 2 : 1)) + btn('hint', 'Hint', '', !mine));
   $('#ratings').innerHTML = Object.keys(CATN).map(k => `${CATN[k]} <b>${D.elo[k]}</b>`).join(' &nbsp; ');
@@ -422,7 +424,9 @@ async function review() {
     return loss === 0 ? 'best' : loss < .02 ? 'excellent' : loss < .05 ? 'good' : loss < .1 ? 'inaccuracy' : loss < .2 ? 'mistake' : 'blunder';
   });
   const mean = v => v.length ? (v.reduce((x, y) => x + y) / v.length + v.length / v.reduce((x, y) => x + 1 / Math.max(5, y), 0)) / 2 : null;
-  g.review = { evals: ev, marks: mk, acc: acc.map(mean) }; if (view === last() && last()) view = 1; render();
+  g.review = { evals: ev, marks: mk, acc: acc.map(mean) };
+  saved.pull(); const x = D.hist.find(x => F.idOf(x) === F.idOf(g)); if (x) { x.review = F.pack(g.review); store(); }
+  if (view === last() && last()) view = 1; render();
 }
 let revTok = 0;
 async function analyse() {
@@ -463,30 +467,40 @@ function drawReview() {
 /* ---------- PGN and FEN ---------- */
 function pgn() {
   const d = new Date(G.when), date = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('.');
-  const nm = c => duel() ? c === G.me ? 'You' : (G.mode === 'bot' ? BOTS[G.bot].name : RIVAL).replace(/["\\]/g, '') : c === 'w' ? 'White' : 'Black', res = !G.result ? '*' : !G.result.winner ? '1/2-1/2' : G.result.winner === 'w' ? '1-0' : '0-1';
-  const h = { Event: 'Open Chess', Site: '?', Date: date, Round: '-', White: nm('w'), Black: nm('b'), Result: res }; if (G.tc) h.TimeControl = G.tc[0] + (G.tc[1] ? '+' + G.tc[1] : ''); if (G.start !== E.START) { h.SetUp = '1'; h.FEN = G.start; }
+  const nm = c => G.mode === 'pgn' ? G.names[ix(c)].replace(/["\\]/g, '') : duel() ? c === G.me ? 'You' : (G.mode === 'bot' ? BOTS[G.bot].name : RIVAL).replace(/["\\]/g, '') : c === 'w' ? 'White' : 'Black', res = !G.result || G.result.why === 'open' ? '*' : !G.result.winner ? '1/2-1/2' : G.result.winner === 'w' ? '1-0' : '0-1';
+  const h = { Event: 'Open Chess', Site: '?', Date: G.mode === 'pgn' ? G.date || '????.??.??' : date, Round: '-', White: nm('w'), Black: nm('b'), Result: res }; if (G.elos) ['WhiteElo', 'BlackElo'].forEach((k, i) => { if (G.elos[i]) h[k] = G.elos[i]; }); if (G.tc) h.TimeControl = G.tc[0] + (G.tc[1] ? '+' + G.tc[1] : ''); if (G.start !== E.START) { h.SetUp = '1'; h.FEN = G.start; }
   const off = G.start.split(' ')[1] === 'b' ? 1 : 0, n0 = +G.start.split(' ')[5];
   const clk = ms => { const s = ms / 1000; return `${s / 3600 | 0}:${String((s % 3600) / 60 | 0).padStart(2, '0')}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
   const mv = G.recs.map((r, i) => { const k = i + off, w = k % 2 === 0; return (w || !i || G.tc ? `${n0 + (k >> 1)}${w ? '.' : '...'} ` : '') + r.san + (G.tc ? ` {[%clk ${clk(r.clk[k % 2])}]}` : ''); }).join(' ');
   return Object.entries(h).map(([k, v]) => `[${k} "${v}"]`).join('\n') + `\n\n${mv} ${res}\n`;
 }
-function load(txt) {
-  txt = txt.trim(); if (!txt) throw new Error('Paste a FEN or a PGN first.');
-  if (/^[1-8pnbrqkPNBRQK]+(\/[1-8pnbrqkPNBRQK]+){7}/.test(txt)) { new E.Game(txt); return { start: new E.Game(txt).fen(), moves: [] }; }
-  const start = /\[FEN\s+"([^"]+)"\]/i.exec(txt)?.[1] || E.START; let body = txt.replace(/^\s*\[\w+\s+"[^\n]*\]\s*$/gm, '').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
-  while (/\([^()]*\)/.test(body)) body = body.replace(/\([^()]*\)/g, ' ');
-  const toks = body.replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ').replace(/…/g, ' ').split(/\s+/).filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*|[!?]+)$/.test(t)), g = new E.Game(start), moves = [];
-  for (const t of toks) { const m = g.parse(t); if (!m) throw new Error(`Unrecognized move: ${t.slice(0, 20)}`); moves.push(g.uci(m)); g.play(m); }
-  if (!moves.length) throw new Error('No moves found in the text.'); return { start: g && new E.Game(start).fen(), moves };
-}
 async function copy(t, what) { try { await navigator.clipboard.writeText(t); toast(`${what} copied to the clipboard.`); } catch { $('#loadin').value = t; show('review'); toast('Copying is blocked: the text is in the box below.'); } }
 
 /* ---------- archive ---------- */
+const day = x => { const d = x.date ? new Date(x.date.replace(/\./g, '-') + 'T12:00') : new Date(x.when); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }); };
+const openGame = x => { create({ ...x, moves: [...x.moves], review: x.review ? F.unpack(x.review, x.moves.length) : null }); if (x.moves.length) G.clk = [...G.recs.at(-1).clk]; show('review'); };
+function importGame(o) {
+  saved.pull(); const same = D.hist.find(x => x.mode === 'pgn' && x.start === o.start && x.moves.join() === o.moves.join() && x.names.join() === o.names.join());
+  const x = same || { ...o, bot: null, me: 'w', tc: null, rated: false, when: Date.now() }; if (!same) { D.hist.unshift(x); D.hist.length = Math.min(F.MAX, D.hist.length); store(); }
+  openGame(x);
+}
+function saveBackup() {
+  const a = document.createElement('a'), d = new Date(), url = URL.createObjectURL(new Blob([F.backup(D.hist, D.elo)], { type: 'application/json' }));
+  a.href = url; a.download = `openchess-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+$('#backupfile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    if (f.size > 2e7) throw new Error('This file is too large to be a backup.');
+    const txt = await f.text(); saved.pull(); const r = F.restore(txt, D.hist, D.elo); D.hist = r.hist; D.elo = r.elo; store(); drawHist(); render();
+    toast(`${r.added === 1 ? '1 game' : r.added + ' games'} added.${r.rated ? ' Ratings updated.' : ''}${r.bad ? ` ${r.bad} unreadable, skipped.` : ''}`);
+  } catch (x) { toast(x.message); }
+};
 function drawHist() {
   const h = D.hist, me = h.filter(x => x.mode === 'bot'), w = me.filter(x => x.result.winner === x.me).length, d = me.filter(x => !x.result.winner).length;
-  $('#hist').innerHTML = h.length ? `<p>Against the computer: <b>${w}</b> won, <b>${d}</b> drawn, <b>${me.length - w - d}</b> lost.</p>` + h.map((x, i) => { const s = !x.result.winner ? '½' : x.mode !== 'local' ? +(x.result.winner === x.me) : x.result.winner === 'w' ? '1–0' : '0–1'; return `<button data-i="${i}"><i>${s}</i><span>${x.mode === 'bot' ? BOTS[x.bot].name + ' · ' + BOTS[x.bot].elo : x.mode === 'online' ? RIVAL + ' · online' : 'Two-player game'}<small>${new Date(x.when).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${x.moves.length < 3 ? '1 move' : Math.ceil(x.moves.length / 2) + ' moves'}, ${WHY[x.result.why]}</small></span>${x.result.delta != null ? `<b>${x.result.delta >= 0 ? '+' : '−'}${Math.abs(x.result.delta)}</b>` : ''}</button>`; }).join('') : '<p>Finished games show up here, ready to review. The first one appears as soon as you finish playing.</p>';
+  $('#hist').innerHTML = h.length ? `<p>Against the computer: <b>${w}</b> won, <b>${d}</b> drawn, <b>${me.length - w - d}</b> lost.</p>` + h.map((x, i) => { const s = x.result.why === 'open' ? '*' : !x.result.winner ? '½' : x.mode === 'bot' || x.mode === 'online' ? +(x.result.winner === x.me) : x.result.winner === 'w' ? '1–0' : '0–1'; return `<button data-i="${i}"><i>${s}</i><span>${x.mode === 'bot' ? BOTS[x.bot].name + ' · ' + BOTS[x.bot].elo : x.mode === 'online' ? RIVAL + ' · online' : x.mode === 'pgn' ? esc(x.names.join(' – ')) : 'Two-player game'}<small>${day(x)}, ${x.moves.length < 3 ? '1 move' : Math.ceil(x.moves.length / 2) + ' moves'}, ${WHY[x.result.why]}${x.review ? `, ${x.mode !== 'local' && x.mode !== 'pgn' && x.review.a[ix(x.me)] != null ? 'accuracy ' + x.review.a[ix(x.me)].toFixed(1) : 'reviewed'}` : ''}</small></span>${x.result.delta != null ? `<b>${x.result.delta >= 0 ? '+' : '−'}${Math.abs(x.result.delta)}</b>` : ''}</button>`; }).join('') : '<p>Finished games show up here, ready to review. The first one appears as soon as you finish playing.</p>';
 }
-$('#hist').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (busy()) return toast('Finish your current game first.'); const x = D.hist[b.dataset.i]; create({ ...x, moves: [...x.moves] }); if (x.moves.length) G.clk = [...G.recs.at(-1).clk]; show('review'); };
+$('#hist').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (busy()) return toast('Finish your current game first.'); const x = D.hist[b.dataset.i]; openGame(x); };
 
 /* ---------- dialogs and commands ---------- */
 const closeAll = () => $$('dialog[open]').forEach(d => d.close());
@@ -502,6 +516,7 @@ const ACT = {
   rematch: () => { if (G.mode === 'online') return askRematch(); const { mode, bot, tc, rated, start } = G, me = other(G.me); create({ mode, bot, tc, rated, start, me }); saveCur(); show('game'); sound('start'); botTurn(); },
   pgn: () => copy(pgn(), 'PGN'), fen: () => copy(fenAt(view), 'FEN'),
   free: () => { const s = G.start, m = G.idle ? [] : ucis(), v = view, f = flip; D.cur = null; store(); create({ mode: 'free', start: s, moves: m }); view = Math.min(v, last()); flip = f; show('review'); },
+  backup: saveBackup, restore: () => $('#backupfile').click(),
   reset: () => { create({ mode: 'free' }); show('review'); }
 };
 document.addEventListener('click', e => {
@@ -521,7 +536,7 @@ $('#typed').onsubmit = e => {
 $('#load').onsubmit = e => {
   e.preventDefault(); const err = $('#loaderr'); err.textContent = '';
   if (busy()) return err.textContent = 'Finish your current game first.';
-  try { const o = load($('#loadin').value); create({ mode: 'free', ...o }); $('#loadin').value = ''; show('review'); } catch (x) { err.textContent = x.message; }
+  try { const o = F.read($('#loadin').value); $('#loadin').value = ''; if (o.mode) importGame(o); else { create({ mode: 'free', ...o }); show('review'); } } catch (x) { err.textContent = x.message; }
 };
 $('#btn-settings').onclick = () => $('#settings').showModal();
 const SWITCHES = ['sound', 'legal', 'premove', 'queen', 'confirm', 'flip'], switches = () => SWITCHES.forEach(k => $('#s-' + k).checked = D.set[k]);
@@ -674,9 +689,9 @@ const openGames = () => new Promise(ok => {
   preview(); show('new');
   if (cur || old) {
     const got = await asked, taken = old && got.some(x => x.net === old.secret);
-    if (cur && G.idle && !got.some(x => x.cur === cur.when)) { D.cur = cur; create({ ...cur }); show('game'); toast('Game resumed where you left off.'); botTurn(); }
+    if (cur && G.idle && !got.some(x => x.cur === cur.when)) { saved.reclaim('cur', cur); create({ ...cur }); show('game'); toast('Game resumed where you left off.'); botTurn(); }
     if (taken && location.hash.slice(1) === old.secret) return toast('This game is already open in another tab.');
-    if (old && !taken && !net) D.net = old;
+    if (old && !taken && !net) saved.reclaim('net', old);
   }
   connect();
 })();

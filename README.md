@@ -12,7 +12,9 @@ Chess in your browser. No sign-up, nothing to install.
 - **Full rules.** Castling, en passant, promotion, and draws by stalemate, threefold repetition, the 50-move rule and insufficient material.
 - **Clocks and premoves.** From 1 to 30 minutes, with or without increment. Queue as many premoves as you like.
 - **Game review.** Accuracy for both players, an evaluation graph and a rating for every move.
-- **Free board.** Load a FEN or a PGN and see the engine's three best lines.
+- **Your games from elsewhere.** Paste a PGN to review it and keep it in the archive.
+- **Archive.** The last 200 games with their reviews, saved in your browser. Export them to a file to move them or keep them safe.
+- **Free board.** Load a FEN or try out lines from any game, and see the engine's three best lines.
 
 ## Run it locally
 
@@ -44,6 +46,7 @@ The players' browsers keep the clocks, so this suits friendly games, not tournam
 | `public/engine.js` | Rules, search and evaluation |
 | `public/app.js` | Interface, game flow, review and online play |
 | `public/shared.js` | Saved data and online endings |
+| `public/games.js` | PGN reading, saved reviews and backups |
 | `public/data.js` | Bots, time controls, themes and openings |
 | `public/pieces.js` | Piece drawings |
 | `server.js` | Local server |
@@ -52,7 +55,7 @@ The players' browsers keep the clocks, so this suits friendly games, not tournam
 ## Tests
 
 ```
-npm test                  # rules (perft, draws, mates, openings), saved data, online endings
+npm test                  # rules (perft, draws, mates, openings), saved data, online endings, PGN, backups
 node test/levels.js 6 12  # 12 games between the two strongest bots
 ```
 

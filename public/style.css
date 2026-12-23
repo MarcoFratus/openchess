@@ -91,7 +91,7 @@ progress{width:100%;height:10px;accent-color:var(--hot)}
 dialog{border:0;border-radius:14px;background:var(--panel);color:var(--ink);padding:22px;width:min(400px,calc(100vw - 32px));box-shadow:0 20px 60px #0008}dialog::backdrop{background:#04141899}
 dialog h2{font-size:26px;line-height:1.1;margin:0 0 8px}dialog p{margin:8px 0;color:var(--soft)}
 #themes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}#themes button{font-size:13px;padding:6px}#themes [aria-pressed=true]{box-shadow:0 0 0 3px var(--hot)}#themes i{display:block;height:34px;border-radius:4px;margin-bottom:4px}
-.keys{font-size:14px}
+.keys,.note{font-size:14px}.note{margin:0;color:var(--soft)}
 #toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;background:#fff;color:#14282d;font-weight:600;padding:12px 18px;border-radius:10px;box-shadow:0 8px 30px #0007;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100vw - 32px);z-index:20}#toast.show{opacity:1}
 @media(min-width:680px){main{grid-template-columns:minmax(0,1fr) minmax(280px,350px)}
   aside{height:calc(100dvh - 88px);min-height:520px;margin:0}.pane[data-pane=game] .moves{flex:1 1 120px!important;height:auto;min-height:120px}

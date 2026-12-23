@@ -60,10 +60,16 @@
       <ol class="moves" tabindex="0" aria-label="Reviewed moves"></ol>
       <div class="navbtns"></div>
       <div class="acts" id="revacts"></div>
-      <form id="load"><label for="loadin">Load a FEN position or a PGN game</label><textarea id="loadin" rows="3" spellcheck="false"></textarea><button>Open on the free board</button><p id="loaderr" role="alert"></p></form>
+      <form id="load"><label for="loadin">Load a FEN position or a PGN game</label><textarea id="loadin" rows="3" spellcheck="false"></textarea><button>Open</button><p id="loaderr" role="alert"></p></form>
     </div>
 
-    <div class="pane" data-pane="history"><div id="hist"></div></div>
+    <div class="pane" data-pane="history">
+      <div id="hist"></div>
+      <h2>Backup</h2>
+      <p class="note">The archive and the ratings are saved only in this browser. A backup file moves them to another one.</p>
+      <div class="acts"><button data-act="backup">Export</button><button data-act="restore">Import</button></div>
+      <input type="file" id="backupfile" accept=".json,application/json" hidden>
+    </div>
   </aside>
 </main>
 
@@ -88,6 +94,7 @@
 <script src="data.js"></script>
 <script src="pieces.js"></script>
 <script src="shared.js"></script>
+<script src="games.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
