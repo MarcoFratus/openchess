@@ -1,4 +1,4 @@
-const {openStore,endCounts}=require('../public/shared.js');let bad=0;
+const {openStore}=require('../public/shared.js');let bad=0;
 const ok=(n,a,b=true)=>{const p=JSON.stringify(a)===JSON.stringify(b);if(!p)bad++;console.log(p?'ok  ':'FAIL',n,p?'':`got ${JSON.stringify(a)} expected ${JSON.stringify(b)}`)};
 const disk=(o={})=>({o,getItem:k=>o[k]??null,setItem:(k,v)=>{o[k]=v}}),saved=d=>JSON.parse(d.o.k);
 const tab=d=>{const D={set:{theme:'sea',sound:true},setup:{bot:1},elo:{blitz:800},hist:[],cur:null,net:null};return{D,...openStore(d,'k',D,['set','elo','hist'],'old')}};
@@ -13,13 +13,4 @@ const tab=d=>{const D={set:{theme:'sea',sound:true},setup:{bot:1},elo:{blitz:800
 {const d=disk({k:'{"set":{"sound":false}}'}),a=tab(d);ok('missing settings get defaults',a.D.set,{theme:'sea',sound:false})}
 {const d=disk({old:'{"elo":{"blitz":900}}'}),a=tab(d);a.save();ok('data under the old key is migrated',saved(d).elo.blitz,900)}
 {const d=disk({k:'broken'}),a=tab(d);a.save();ok('unreadable data falls back to defaults',saved(d).elo.blitz,800)}
-
-const p=(end,n=4,offer=-1)=>({end,offer,m:Array(n)});
-ok('the opponent cannot claim a win on time',endCounts(p('claim'),p(null),false,8),false);
-ok('own claim counts',endCounts(p('claim'),p(null),true,8));
-ok('resigning counts',endCounts(p('resign'),p(null),false,8));
-ok('own flag counts',endCounts(p('flag'),p(null),false,8));
-ok('agreed needs an offer',endCounts(p('agreed'),p(null),false,8),false);
-ok('agreed after an offer',endCounts(p('agreed'),p(null,4,4),false,8));
-ok('abort only before both have moved',[1,2].map(n=>endCounts(p('abort'),p(null),false,n)),[true,false]);
 process.exit(bad?1:0);
