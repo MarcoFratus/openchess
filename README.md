@@ -43,6 +43,7 @@ The players' browsers keep the clocks, so this suits friendly games, not tournam
 | --- | --- |
 | `public/engine.js` | Rules, search and evaluation |
 | `public/app.js` | Interface, game flow, review and online play |
+| `public/shared.js` | Saved data and online endings |
 | `public/data.js` | Bots, time controls, themes and openings |
 | `public/pieces.js` | Piece drawings |
 | `server.js` | Local server |
@@ -51,7 +52,7 @@ The players' browsers keep the clocks, so this suits friendly games, not tournam
 ## Tests
 
 ```
-npm test                  # move generation (perft), draws, mates, openings
+npm test                  # rules (perft, draws, mates, openings), saved data, online endings
 node test/levels.js 6 12  # 12 games between the two strongest bots
 ```
 
