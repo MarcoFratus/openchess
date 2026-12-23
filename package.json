@@ -1,0 +1,11 @@
+{
+  "name": "open-chess",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chess in the browser: bots, clocks, game review and games through a link",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/engine.test.js"
+  },
+  "engines": { "node": ">=18" }
+}

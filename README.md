@@ -1,0 +1,58 @@
+# Open Chess
+
+Chess in your browser. No sign-up, nothing to install.
+
+**[Play now](https://marcofratus.github.io/openchess/)**
+
+## Features
+
+- **Play a friend through a link.** Create a game, send the link, and the first person to open it plays against you.
+- **Play the computer.** Seven bots, from about 400 to 2200. The ratings are rough estimates, not calibrated against real players.
+- **Play on one screen.** Two players, with an optional board flip after each move.
+- **Full rules.** Castling, en passant, promotion, and draws by stalemate, threefold repetition, the 50-move rule and insufficient material.
+- **Clocks and premoves.** From 1 to 30 minutes, with or without increment. Queue as many premoves as you like.
+- **Game review.** Accuracy for both players, an evaluation graph and a rating for every move.
+- **Free board.** Load a FEN or a PGN and see the engine's three best lines.
+
+## Run it locally
+
+You need [Node.js](https://nodejs.org) 18 or later. There are no dependencies to install.
+
+```
+git clone https://github.com/MarcoFratus/openchess.git
+cd openchess
+node server.js
+```
+
+The terminal prints the addresses to open. To play from another device on the same network, create the link from the network address, not from `localhost`. To use another port, run `node server.js 9000`.
+
+## How online games work
+
+There is no game server. Each browser publishes its own moves and checks that the opponent's moves are legal.
+
+| Where it runs | Moves travel through | Encryption |
+| --- | --- | --- |
+| Website | Two public MQTT brokers (EMQX and HiveMQ) | AES-GCM, with the key only in the link |
+| `server.js` | The local server, in memory | None: local networks use plain HTTP |
+
+The players' browsers keep the clocks, so this suits friendly games, not tournaments. The public brokers are free and come with no uptime guarantee; one of the two is enough to play.
+
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| `public/engine.js` | Rules, search and evaluation |
+| `public/app.js` | Interface, game flow, review and online play |
+| `public/data.js` | Bots, time controls, themes and openings |
+| `public/pieces.js` | Piece drawings |
+| `server.js` | Local server |
+| `test/` | Rule tests and bot matches |
+
+## Tests
+
+```
+npm test                  # move generation (perft), draws, mates, openings
+node test/levels.js 6 12  # 12 games between the two strongest bots
+```
+
+Every push to `main` runs the rule tests, then publishes `public/` to GitHub Pages.

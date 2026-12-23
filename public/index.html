@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open Chess</title>
+<meta name="description" content="Play chess in your browser: against bots, on one screen, or with a friend by sending a link. No sign-up.">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Open Chess</h1>
+  <p id="ratings"></p>
+  <button id="btn-settings" class="ghost">Settings</button>
+</header>
+
+<main>
+  <section class="table" aria-label="Chessboard">
+    <div class="player" id="p-top"></div>
+    <div class="boardrow">
+      <div id="evalbar" hidden><i></i><b></b></div>
+      <div id="board" role="application" aria-label="Chessboard. You can also type moves in the field on the Game tab."></div>
+    </div>
+    <div class="player" id="p-bot"></div>
+  </section>
+
+  <aside>
+    <nav role="tablist">
+      <button role="tab" data-tab="new">Play</button>
+      <button role="tab" data-tab="game">Game</button>
+      <button role="tab" data-tab="review">Analysis</button>
+      <button role="tab" data-tab="history">Archive</button>
+    </nav>
+
+    <div class="pane" data-pane="new">
+      <div class="seg" id="mode"><button data-v="bot">Computer</button><button data-v="online">Invite link</button><button data-v="local">Two players</button></div>
+      <div id="lobby" hidden></div>
+      <div id="bots" role="radiogroup" aria-label="Opponent"></div>
+      <div id="timebox"><h2>Time control</h2>
+      <div id="times"></div></div>
+      <div id="colorbox"><h2>Your color</h2>
+        <div class="seg" id="color"><button data-v="w">White</button><button data-v="r">Random</button><button data-v="b">Black</button></div></div>
+      <label class="check" id="ratedbox"><input type="checkbox" id="rated"><span>Rated<small>Changes your rating. No hints and no takebacks.</small></span></label>
+      <button id="start" class="main">Start game</button>
+    </div>
+
+    <div class="pane" data-pane="game">
+      <p id="opening"></p>
+      <ol class="moves" tabindex="0" aria-label="Moves"></ol>
+      <p id="status" role="status"></p>
+      <div class="navbtns"></div>
+      <form id="typed"><label for="movein">Type a move</label><input id="movein" autocomplete="off" spellcheck="false" placeholder="e4, Nf3, O-O"><button>Play</button></form>
+      <div class="acts" id="acts"></div>
+    </div>
+
+    <div class="pane" data-pane="review">
+      <div id="rev"></div>
+      <ol class="moves" tabindex="0" aria-label="Reviewed moves"></ol>
+      <div class="navbtns"></div>
+      <div class="acts" id="revacts"></div>
+      <form id="load"><label for="loadin">Load a FEN position or a PGN game</label><textarea id="loadin" rows="3" spellcheck="false"></textarea><button>Open on the free board</button><p id="loaderr" role="alert"></p></form>
+    </div>
+
+    <div class="pane" data-pane="history"><div id="hist"></div></div>
+  </aside>
+</main>
+
+<dialog id="over"><h2></h2><p></p><div class="acts"></div></dialog>
+<dialog id="ask"><h2></h2><p></p><div class="acts"></div></dialog>
+<dialog id="settings">
+  <h2>Settings</h2>
+  <p>Board colors</p>
+  <div id="themes"></div>
+  <label class="check"><input type="checkbox" id="s-sound"><span>Sounds</span></label>
+  <label class="check"><input type="checkbox" id="s-legal"><span>Show legal moves</span></label>
+  <label class="check"><input type="checkbox" id="s-premove"><span>Premoves</span></label>
+  <label class="check"><input type="checkbox" id="s-queen"><span>Always promote to a queen</span></label>
+  <label class="check"><input type="checkbox" id="s-confirm"><span>Ask before resigning</span></label>
+  <label class="check"><input type="checkbox" id="s-flip"><span>Two players: flip the board after each move</span></label>
+  <p class="keys">Keys: ← → step through the moves, Home and End jump to either end, F flips the board. Right-click to draw arrows and circles, or to cancel premoves.</p>
+  <div class="acts"><button class="main" data-close>Done</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script src="engine.js"></script>
+<script src="data.js"></script>
+<script src="pieces.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
