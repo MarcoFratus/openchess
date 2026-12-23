@@ -1,4 +1,4 @@
-/* Saved data and online endings: logic with no interface, so Node can test it */
+/* Saved data: logic with no interface, so Node can test it */
 
 // Several tabs share one saved object. Each tab writes only the fields it changed itself;
 // the fields in `live` (archive, ratings, settings) are also taken over from the other tabs.
@@ -25,10 +25,4 @@ function openStore(storage, key, D, live, oldKey) {
   const reclaim = (k, v) => { D[k] = v; seen[k] = JSON.stringify(v); };
   return { pull, save, release, reclaim };
 }
-
-// Does the ending declared by one player count? s: who declares it, o: the other one, own: declared by this browser.
-// A win on time claimed by the opponent never counts by itself: this browser reports its own flag when its clock runs out.
-function endCounts(s, o, own, plies) {
-  return s.end === 'resign' || s.end === 'flag' || s.end === 'claim' && own || s.end === 'agreed' && o.offer === s.m.length || s.end === 'abort' && plies < 2;
-}
-if (typeof module !== 'undefined') module.exports = { openStore, endCounts };
+if (typeof module !== 'undefined') module.exports = { openStore };

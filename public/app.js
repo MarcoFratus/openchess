@@ -6,7 +6,7 @@ const FIG = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞' }, fig = s => s.r
 
 /* ---------- local storage ---------- */
 const KEY = 'openchess.v1';
-const D = { set: { theme: 'sea', sound: true, legal: true, premove: true, queen: false, confirm: true, flip: false }, setup: { mode: 'bot', bot: 1, time: 6, color: 'w', rated: false }, elo: { bullet: 800, blitz: 800, rapid: 800 }, hist: [], cur: null, net: null, since: null };
+const D = { set: { theme: 'sea', sound: true, legal: true, premove: true, queen: false, confirm: true, flip: false }, setup: { mode: 'bot', bot: 1, time: 6, color: 'w', rated: false }, elo: { bullet: 800, blitz: 800, rapid: 800 }, hist: [], cur: null, net: null, since: null, heard: null };
 let disk; try { disk = localStorage; } catch { }
 const saved = openStore(disk, KEY, D, ['set', 'elo', 'hist'], 'scacchi.v1'), store = saved.save;
 
@@ -33,14 +33,14 @@ let G, view = 0, flip = false, sel = null, premoves = [], marks = new Set(), arr
 const last = () => G.recs.length, atEnd = () => view === last(), turn = () => 'wb'[G.pos.side];
 const fenAt = i => i ? G.recs[i - 1].fen : G.start, ucis = (n = last()) => G.recs.slice(0, n).map(r => r.uci);
 const duel = () => G.mode === 'bot' || G.mode === 'online';
-const playing = () => !G.result && G.mode !== 'free';
-const running = () => playing() && G.tc && last() > 0;
+const playing = () => !G.result && G.mode !== 'free' && G.mode !== 'watch';
+const running = () => !G.result && G.mode !== 'free' && G.tc && last() > 0;
 const timeLeft = c => Math.max(0, G.clk[ix(c)] - (running() && turn() === c ? performance.now() - G.t0 : 0));
 const cat = tc => { const s = tc[0] + 40 * tc[1]; return s < 180 ? 'bullet' : s < 600 ? 'blitz' : 'rapid'; };
 const CATN = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
 
 function create(o) {
-  if (net?.on && o.mode !== 'online') leave(); cancel();
+  if (net?.on && o.mode !== 'online' && o.mode !== 'watch') leave(); cancel();
   G = { mode: 'local', start: E.START, bot: null, me: 'w', tc: null, rated: false, result: null, review: null, when: Date.now(), recs: [], ...o };
   G.pos = new E.Game(G.start); G.clk = G.tc ? [G.tc[0] * 1000, G.tc[0] * 1000] : [0, 0];
   const mv = G.moves || []; delete G.moves;
@@ -107,7 +107,7 @@ async function botTurn() {
   const pause = Math.min(400 + Math.random() * 1100, left / 45) - (performance.now() - t);
   setTimeout(() => { if (g === G && !g.result && g.turnId === id) commit(u); }, Math.max(0, pause));
 }
-const WHY = { mate: 'by checkmate', resign: 'by resignation', time: 'on time', stalemate: 'by stalemate', repetition: 'by threefold repetition', fifty: 'by the 50-move rule', material: 'by insufficient material', agreed: 'by agreement', abort: 'game aborted', timeweak: 'by timeout: the opponent has no mating material', pgn: 'imported', open: 'imported, no result' };
+const WHY = { mate: 'by checkmate', resign: 'by resignation', time: 'on time', stalemate: 'by stalemate', repetition: 'by threefold repetition', fifty: 'by the 50-move rule', material: 'by insufficient material', agreed: 'by agreement', left: 'by abandonment', abort: 'game aborted', timeweak: 'by timeout: the opponent has no mating material', pgn: 'imported', open: 'imported, no result' };
 const F = GameFiles(E, { whys: Object.keys(WHY), bots: BOTS.length });
 function finish(winner, why) {
   if (G.result) return; saved.pull();
@@ -119,13 +119,14 @@ function finish(winner, why) {
     const k = cat(G.tc), s = winner ? +(winner === G.me) : .5, d = Math.round(32 * (s - 1 / (1 + 10 ** ((BOTS[G.bot].elo - D.elo[k]) / 400))));
     D.elo[k] = Math.max(100, D.elo[k] + d); G.result.delta = d; G.result.cat = k;
   }
-  if (!G.gid || !D.hist.some(x => x.gid === G.gid)) D.hist.unshift({ mode: G.mode, gid: G.gid, bot: G.bot, me: G.me, tc: G.tc, rated: G.rated, start: G.start, when: G.when, result: G.result, moves: G.recs.map(({ uci, clk }) => ({ uci, clk })) });
+  if (G.mode !== 'watch' && (!G.gid || !D.hist.some(x => x.gid === G.gid))) D.hist.unshift({ mode: G.mode, gid: G.gid, bot: G.bot, me: G.me, tc: G.tc, rated: G.rated, start: G.start, when: G.when, result: G.result, moves: G.recs.map(({ uci, clk }) => ({ uci, clk })) });
   D.hist.length = Math.min(F.MAX, D.hist.length); saveCur();
   sound('end'); view = last(); render(); overDialog();
 }
 function flagFall(c) {
+  if (G.mode === 'watch') return clocks(); // the players decide
   if (G.mode === 'online') { // each side reports its own flag; if the opponent vanished, the win can be claimed after 8 s
-    if (c === G.me) { G.clk[ix(c)] = 0; setEnd('flag'); } else if (performance.now() - G.t0 - G.clk[ix(c)] > 8000) setEnd('claim');
+    if (c === G.me) { G.clk[ix(c)] = 0; setEnd('flag'); } else if (net?.up && Date.now() - net.gapAt > 3000 && performance.now() - G.t0 - G.clk[ix(c)] > 8000) setEnd('claim');
     return clocks();
   }
   const w = other(c); G.pos.weak(ix(w)) ? finish(null, 'timeweak') : finish(w, 'time'); }
@@ -168,17 +169,17 @@ function clocks() {
   for (const c of 'wb') {
     const el = $(`.clock[data-c=${c}]`); if (!el) continue;
     const past = !atEnd() && view > 0 ? G.recs[view - 1].clk[ix(c)] : view === 0 && last() ? G.tc[0] * 1000 : null, t = past ?? timeLeft(c);
-    el.textContent = fmt(t); el.classList.toggle('low', t < 20000); el.classList.toggle('on', playing() && turn() === c);
+    el.textContent = fmt(t); el.classList.toggle('low', t < 20000); el.classList.toggle('on', !G.result && turn() === c);
   }
 }
 setInterval(() => {
   if (!running()) return; const c = turn(), t = timeLeft(c);
   if (t <= 0) { if (G.mode !== 'online') G.clk[ix(c)] = 0; return flagFall(c); }
-  if (t < 10000 && warned !== G && (G.mode === 'local' || c === G.me)) { warned = G; sound('low'); }
+  if (t < 10000 && warned !== G && (G.mode === 'local' || duel() && c === G.me)) { warned = G; sound('low'); }
   clocks();
 }, 80);
-addEventListener('pagehide', saveCur);
-setInterval(() => { if (running()) saveCur(); }, 5000);
+addEventListener('pagehide', () => { saveHeard(); saveCur(); });
+setInterval(() => { if (running() || net?.on) { saveHeard(); saveCur(); } }, 5000);
 
 /* ---------- synthesized sounds ---------- */
 let ac;
@@ -218,7 +219,7 @@ function drawPieces() {
   pool.forEach(p => p.el.remove()); noAnim = null;
 }
 const mover = () => { // color the user may move right now, or null
-  if (G.mode === 'free') return 'wb'[shown.side];
+  if (G.mode === 'free') return 'wb'[shown.side]; if (G.mode === 'watch') return null;
   if (G.result || !atEnd() || G.idle && D.setup.mode === 'online' || G.idle && G.mode === 'bot' && D.setup.color !== 'w') return null;
   if (G.mode === 'online' && !G.ready) return null;
   return duel() ? G.me : turn();
@@ -321,8 +322,8 @@ function player(el, c) {
   const o = other(c), sum = k => Object.keys(PV).reduce((a, t) => a + PV[t] * (have[k][t] || 0), 0), diff = sum(c) - sum(o);
   const caps = 'PNBRQ'.split('').map(t => { const n = Math.max(0, CNT[t] - (have[o][t] || 0)); return Array.from({ length: n }, (_, i) => `<i class="${i === n - 1 ? 'gap' : ''}" style='background-image:${PIECES[o + t]}'></i>`).join(''); }).join('');
   const bot = G.mode === 'bot' && c !== G.me ? BOTS[G.bot] : null, side = c === 'w' ? 'White' : 'Black';
-  const name = bot ? `${bot.name} <span>${bot.elo}</span>` : G.mode === 'online' ? c === G.me ? 'You' : RIVAL : G.mode === 'pgn' ? esc(G.names[ix(c)]) + (G.elos[ix(c)] ? ` <span>${G.elos[ix(c)]}</span>` : '') : G.mode === 'bot' ? `You${G.tc ? ` <span>${D.elo[cat(G.tc)]}</span>` : ''}` : side;
-  el.innerHTML = `<div class="ava" style='background-color:${bot ? bot.hue : c === 'w' ? '#8fb3ba' : '#dfe7e6'};background-image:${PIECES[c + (bot ? 'PPNBRQK'[G.bot] : 'K')]}'></div><div class="who"><b>${name}</b><div class="caps">${caps}${diff > 0 ? `<em>+${diff}</em>` : ''}</div></div>${G.tc && G.mode !== 'free' ? `<div class="clock" data-c="${c}"></div>` : ''}`;
+  const name = bot ? `${bot.name} <span>${bot.elo}</span>` : G.mode === 'online' ? c === G.me ? 'You' : RIVAL : G.mode === 'watch' ? side : G.mode === 'pgn' ? esc(G.names[ix(c)]) + (G.elos[ix(c)] ? ` <span>${G.elos[ix(c)]}</span>` : '') : G.mode === 'bot' ? `You${G.tc ? ` <span>${D.elo[cat(G.tc)]}</span>` : ''}` : side;
+  el.innerHTML = `<div class="ava" style='background-color:${bot ? bot.hue : c === 'w' ? '#8fb3ba' : '#dfe7e6'};background-image:${PIECES[c + (bot ? 'PPNBRQK'[G.bot] : 'K')]}'></div><div class="who"><b>${name}${awayFor(c) ? ' <span class="away">disconnected</span>' : ''}</b><div class="caps">${caps}${diff > 0 ? `<em>+${diff}</em>` : ''}</div></div>${G.tc && G.mode !== 'free' ? `<div class="clock" data-c="${c}"></div>` : ''}`;
 }
 function openingName() {
   if (G.start !== E.START) return ''; const s = G.recs.slice(0, view).map(r => r.san); let b = null;
@@ -342,21 +343,32 @@ function movesHtml(rev) {
 }
 const ICON = { first: 'M7 5v14M18 5l-7 7 7 7', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', end: 'M17 5v14M6 5l7 7-7 7', flip: 'M8 4v15m0 0-4-4m4 4 4-4M16 20V5m0 0-4 4m4-4 4 4' };
 $$('.navbtns').forEach(n => n.innerHTML = [['first', 'Start'], ['prev', 'Previous move'], ['next', 'Next move'], ['end', 'Last move'], ['flip', 'Flip board']].map(([k, l]) => `<button data-nav="${k}" aria-label="${l}" title="${l}"><svg viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg></button>`).join(''));
+const audience = () => { const n = watchers(); return n ? ` ${n} watching.` : ''; };
+const drawPlayers = () => { player($('#p-top'), flip ? 'w' : 'b'); player($('#p-bot'), flip ? 'b' : 'w'); clocks(); };
 function statusText() {
+  if (G.mode === 'watch') return G.result ? '' : 'You are watching. ' + (net && !net.up ? 'Reconnecting…' : `${turn() === 'w' ? 'White' : 'Black'} to move.`) + audience();
   if (G.idle) return 'Pick an opponent and a time control in the Play tab, or just make a move.';
   if (G.result) return ''; if (G.mode === 'free') return '';
   if (!atEnd()) return 'You are viewing an earlier move.';
   if (premoves.length) return premoves.length === 1 ? 'Premove queued.' : `${premoves.length} premoves queued.`;
   if (G.mode === 'online' && !G.ready) return 'Connecting to the game…';
+  if (G.mode === 'online' && net && !net.up) return 'You are offline. Reconnecting…';
+  if (canClaim()) return 'Your opponent has been gone for a while. You can wait or claim the win.';
   if (offered()) return 'Your opponent offers a draw. Moving declines it.';
   const ck = G.pos.check() ? ' Check!' : '';
-  return (G.mode === 'online' ? turn() === G.me ? 'Your move.' : 'Opponent to move.' : G.mode === 'bot' ? turn() === G.me ? 'Your move.' : `${BOTS[G.bot].name} is thinking…` : `${turn() === 'w' ? 'White' : 'Black'} to move.`) + ck;
+  return (G.mode === 'online' ? turn() === G.me ? 'Your move.' : 'Opponent to move.' : G.mode === 'bot' ? turn() === G.me ? 'Your move.' : `${BOTS[G.bot].name} is thinking…` : `${turn() === 'w' ? 'White' : 'Black'} to move.`) + ck + audience();
 }
 const btn = (id, label, cls = '', dis) => `<button data-act="${id}" class="${cls}" ${dis ? 'disabled' : ''}>${label}</button>`;
+function drawActs() {
+  const mine = !duel() || turn() === G.me;
+  $('#acts').innerHTML = G.mode === 'watch' ? (G.result ? btn('review', 'Review', 'main') + btn('pgn', 'Copy PGN') : '') + btn('unwatch', 'Stop watching') : G.mode === 'free' ? btn('new', 'New game', 'main') + btn('review', 'View analysis') : G.mode === 'pgn' ? btn('review', 'Review', 'main') + btn('new', 'New game') + btn('pgn', 'Copy PGN') : G.result
+    ? btn('rematch', G.mode === 'online' && rematchAsked() ? 'Accept rematch' : 'Rematch', 'main') + btn('review', 'Review') + btn('pgn', 'Copy PGN')
+    : (last() < 2 && !G.idle ? btn('abort', 'Abort game') : G.idle ? '' : btn('resign', 'Resign')) + (canClaim() ? btn('claim', 'Claim the win', 'main') : '') + btn('draw', offered() ? 'Accept draw' : 'Offer draw', offered() ? 'main' : '', G.mode === 'online' ? last() < 2 : !mine || last() < 2) + (G.rated ? '' : btn('undo', 'Take back', '', last() < (G.mode === 'bot' && mine ? 2 : 1)) + btn('hint', 'Hint', '', !mine));
+}
 function render() {
   shown = new E.Game(fenAt(view)); drawPieces(); drawSquares(); drawArrows();
   board.querySelectorAll('.promo,.promoveil').forEach(x => x.remove());
-  player($('#p-top'), flip ? 'w' : 'b'); player($('#p-bot'), flip ? 'b' : 'w'); clocks();
+  drawPlayers();
   $('#opening').textContent = openingName() || (G.start !== E.START ? 'Custom position' : 'Starting position');
   const rev = tab === 'review';
   for (const [p, r] of [['game', 0], ['review', 1]]) {
@@ -364,11 +376,8 @@ function render() {
     if (c) { const t = c.offsetTop; if (t < ol.scrollTop || t + 36 > ol.scrollTop + ol.clientHeight) ol.scrollTop = t - ol.clientHeight / 2; } else ol.scrollTop = 0;
   }
   $('#status').textContent = statusText();
-  const mine = !duel() || turn() === G.me;
+  drawActs();
   $('#typed').hidden = !(playing() || G.mode === 'free');
-  $('#acts').innerHTML = G.mode === 'free' ? btn('new', 'New game', 'main') + btn('review', 'View analysis') : G.mode === 'pgn' ? btn('review', 'Review', 'main') + btn('new', 'New game') + btn('pgn', 'Copy PGN') : G.result
-    ? btn('rematch', G.mode === 'online' && rematchAsked() ? 'Accept rematch' : 'Rematch', 'main') + btn('review', 'Review') + btn('pgn', 'Copy PGN')
-    : (last() < 2 && !G.idle ? btn('abort', 'Abort game') : G.idle ? '' : btn('resign', 'Resign')) + btn('draw', offered() ? 'Accept draw' : 'Offer draw', offered() ? 'main' : '', G.mode === 'online' ? last() < 2 : !mine || last() < 2) + (G.rated ? '' : btn('undo', 'Take back', '', last() < (G.mode === 'bot' && mine ? 2 : 1)) + btn('hint', 'Hint', '', !mine));
   $('#ratings').innerHTML = Object.keys(CATN).map(k => `${CATN[k]} <b>${D.elo[k]}</b>`).join(' &nbsp; ');
   drawReview(); drawEval(rev);
 }
@@ -394,7 +403,7 @@ $('#color').onclick = e => e.target.dataset.v && setup('color', e.target.dataset
 $('#bots').onclick = e => { const b = e.target.closest('button'); if (b) setup('bot', +b.dataset.i); };
 $('#times').onclick = e => { const b = e.target.closest('button'); if (b) setup('time', +b.dataset.i); };
 $('#rated').onchange = e => setup('rated', e.target.checked);
-$('#start').onclick = () => D.setup.mode === 'online' ? busy() ? toast('Finish your current game first.') : invite() : playing() && !G.idle && (last() > 1 || G.mode === 'online') ? confirmBox('Leave the current game?', 'You will resign the current game.', 'New game', () => { quit(); newGame(); }) : newGame();
+$('#start').onclick = () => { if (G.mode === 'watch') preview(); return D.setup.mode === 'online' ? busy() ? toast('Finish your current game first.') : invite() : playing() && !G.idle && (last() > 1 || G.mode === 'online') ? confirmBox('Leave the current game?', 'You will resign the current game.', 'New game', () => { quit(); newGame(); }) : newGame(); };
 // board ready: White's first move starts the game with the current choices
 function preview() {
   const s = { ...D.setup, ...(D.setup.mode === 'online' && { mode: 'local' }) }, tc = TIMES[s.time];
@@ -509,13 +518,14 @@ function confirmBox(h, p, yes, fn) { const d = $('#ask'); d.children[0].textCont
 function overDialog() {
   closeAll(); const d = $('#over'), [h, p] = resultText(), r = G.result; d.children[0].textContent = h;
   d.children[1].textContent = p[0].toUpperCase() + p.slice(1) + '.' + (r.delta != null ? ` ${CATN[r.cat]}: ${D.elo[r.cat]} (${r.delta >= 0 ? '+' : '−'}${Math.abs(r.delta)})` : '');
-  d.children[2].innerHTML = btn('doreview', 'Review', 'main', !last()) + btn('rematch', 'Rematch') + btn('new', 'New game'); const g = G; setTimeout(() => { if (g === G && tab !== 'review' && !d.open) d.showModal(); }, 500);
+  d.children[2].innerHTML = btn('doreview', 'Review', 'main', !last()) + (G.mode === 'watch' ? '' : btn('rematch', 'Rematch')) + btn('new', 'New game'); const g = G; setTimeout(() => { if (g === G && G.result && tab !== 'review' && !d.open) d.showModal(); }, 500);
 }
 const ACT = {
   resign, abort, hint, draw: offerDraw, undo: takeback, new: () => show('new'), review: () => show('review'), doreview: review,
   rematch: () => { if (G.mode === 'online') return askRematch(); const { mode, bot, tc, rated, start } = G, me = other(G.me); create({ mode, bot, tc, rated, start, me }); saveCur(); show('game'); sound('start'); botTurn(); },
   pgn: () => copy(pgn(), 'PGN'), fen: () => copy(fenAt(view), 'FEN'),
   free: () => { const s = G.start, m = G.idle ? [] : ucis(), v = view, f = flip; D.cur = null; store(); create({ mode: 'free', start: s, moves: m }); view = Math.min(v, last()); flip = f; show('review'); },
+  claim: () => canClaim() && setEnd('left'), unwatch: () => { preview(); show('new'); },
   backup: saveBackup, restore: () => $('#backupfile').click(),
   reset: () => { create({ mode: 'free' }); show('review'); }
 };
@@ -549,96 +559,143 @@ $('#themes').onclick = e => { const b = e.target.closest('button'); if (b) { D.s
    Each player publishes their OWN full state (moves, draw offer, ending) as a retained message on two public
    MQTT brokers: one reachable broker is enough, and reloading the page brings the game back.
      <room>/h        whoever created the link: decides color, time control and who takes the seat
-     <room>/g/<id>   whoever opened it; the first to arrive plays, the others find the game full */
-const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], LIB = 'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
+     <room>/g/<id>   whoever opened it; the first to arrive plays, the others watch
+     <room>/p/<id>   who is connected ('h' for the creator); the broker itself reports a connection that drops */
+const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], LIB = 'mqtt.min.js', KEEP = { messageExpiryInterval: 172800 };
 const b64 = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''), unb = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const rnd = n => b64(crypto.getRandomValues(new Uint8Array(n)));
-let net = null; // { d: persistent state, key, room, clients, peer, on }
-const RIVAL = 'Opponent', busy = () => playing() && !G.idle && (last() > 0 || G.mode === 'online');
-const flow = v => ({ // data from others: keep only what has the expected shape
-  m: (Array.isArray(v?.m) ? v.m : []).slice(0, 2000).filter(x => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(x?.u)).map(x => ({ u: x.u, c: Math.max(0, +x.c || 0) })),
-  offer: Number.isInteger(v?.offer) ? v.offer : -1, end: ['resign', 'flag', 'claim', 'agreed', 'abort'].includes(v?.end) ? v.end : null
-});
+let net = null; // { d: persistent state, key, room, clients, people, up, peer, on }
+const RIVAL = 'Opponent', busy = () => playing() && !G.idle && (last() > 0 || G.mode === 'online'), flow = Online.flow;
 const linkOf = d => location.href.split('#')[0] + '#' + d.secret;
 const mqttLib = () => window.mqtt ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = LIB; s.onload = ok; s.onerror = no; document.head.append(s); });
-async function push() {
-  const n = net; if (!n) return; n.d.s++; store();
-  const body = JSON.stringify(n.d.host ? { ...n.d, secret: undefined } : { u: n.d.u, s: n.d.s, n: n.d.n, want: n.d.want, mine: n.d.mine });
-  if (window.LOCAL_RELAY) { n.sent = body; return n.clients.forEach(c => emit(n, c)); }
-  const iv = crypto.getRandomValues(new Uint8Array(12)), c = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, n.key, new TextEncoder().encode(body));
-  const buf = new Uint8Array(12 + c.byteLength); buf.set(iv); buf.set(new Uint8Array(c), 12); n.sent = b64(buf); n.clients.forEach(c => emit(n, c));
+const myId = d => d.host ? 'h' : d.u, rivalId = d => d.host ? d.guest : 'h';
+async function seal(n, o) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), c = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, n.key, new TextEncoder().encode(JSON.stringify(o)));
+  const buf = new Uint8Array(12 + c.byteLength); buf.set(iv); buf.set(new Uint8Array(c), 12); return b64(buf);
 }
-const emit = (n, c) => c.connected && n.sent && c.publish(`${n.room}/${n.d.host ? 'h' : 'g/' + n.d.u}`, n.sent, { qos: 1, retain: true, properties: { messageExpiryInterval: 172800 } });
+const unseal = async (n, s) => { const b = unb(s); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, n.key, b.slice(12)))); };
+async function push() {
+  const n = net; if (!n || n.d.watch) return; n.d.s++; store(); const latest = n.latest = {};
+  const o = n.d.host ? { ...n.d, secret: undefined } : { u: n.d.u, s: n.d.s, n: n.d.n, want: n.d.want, mine: n.d.mine }, body = window.LOCAL_RELAY ? JSON.stringify(o) : await seal(n, o);
+  if (n.latest !== latest || n.d.watch) return; // a newer state is already on its way
+  n.sent = body; n.clients.forEach(c => emit(n, c));
+}
+const emit = (n, c) => c.connected && n.sent && c.publish(`${n.room}/${n.d.host ? 'h' : 'g/' + n.d.u}`, n.sent, { qos: 1, retain: true, properties: KEEP });
+
+// connection of this browser. n.gap: how long it was cut off before it last came back
+function online(n, up) {
+  if (up && !n.up) { n.gap = Date.now() - n.heard; n.gapAt = Date.now(); n.people.fresh(); }
+  if (up) n.heard = Date.now(); n.up = up; if (n.on) drawNet(); else drawLobby();
+}
+const saveHeard = () => { if (net?.on && net.up) D.heard = { s: net.d.secret, at: Date.now() }; };
+
 // with server.js moves go through it: no public brokers, and it works over plain http on a home network
 function localRelay(n) {
-  const url = `r/${n.d.secret}/${n.d.host ? 'h' : 'g/' + n.d.u}`, wait = ms => new Promise(r => setTimeout(r, ms)); let on = true, v = -1;
-  const c = { connected: true, end: () => on = false, publish: async (_, body) => { for (let i = 0; i < 30; i++) { if (body !== n.sent) return; try { if ((await fetch(url, { method: 'POST', body })).ok) return; } catch { } await wait(1500); } } };
+  const url = () => `r/${n.d.secret}/${n.d.host ? 'h' : (n.d.watch ? 'w/' : 'g/') + n.d.u}`, wait = ms => new Promise(r => setTimeout(r, ms)), stop = new AbortController(); let on = true, v = -1;
+  const c = { connected: true, end: () => { on = false; stop.abort(); }, publish: async (_, body) => { for (let i = 0; i < 30; i++) { if (body !== n.sent) return; try { if ((await fetch(url(), { method: 'POST', body })).ok) return; } catch { } await wait(1500); } } };
   n.clients.push(c); push();
   (async () => {
     while (on) try {
-      const q = await fetch(url + '?v=' + v); if (!q.ok) throw 0; const j = await q.json(); if (n !== net) break;
+      const q = await fetch(url() + '?v=' + v, { signal: stop.signal }); if (!q.ok) throw 0; const j = await q.json(); if (n !== net) break;
       if (j.v < v) emit(n, c); // the server was restarted: publish again
-      v = j.v; if (n.state !== 'full') n.state = 'ok'; if (!n.on) drawLobby(); for (const m of j.msgs) try { receive(JSON.parse(m)); } catch { }
-    } catch { await wait(1500); v = -1; if (on) emit(n, c); }
+      v = j.v; n.state = 'ok'; online(n, true); for (const m of j.msgs) try { receive(JSON.parse(m)); } catch { }
+      if (n !== net) break; n.people.list(0, (j.here || []).map(k => k === 'h' ? k : k.slice(2)), [rivalId(n.d)].filter(Boolean)); if (n.on) drawNet();
+    } catch { if (n === net) online(n, false); await wait(1500); v = -1; if (on) emit(n, c); }
   })();
 }
 async function open(d) {
-  leave(); D.net = d; store(); const n = net = { d, clients: [], peer: null, last: 0, state: 'load' }; history.replaceState(null, '', '#' + d.secret); drawLobby();
+  leave(); D.net = d; store();
+  const n = net = { d, clients: [], people: Online.presence(() => performance.now()), all: new Map(), peer: null, last: 0, state: 'load', up: false, gap: 0, gapAt: 0, heard: D.heard?.s === d.secret ? D.heard.at : Date.now() };
+  history.replaceState(null, '', '#' + d.secret); drawLobby();
   if (window.LOCAL_RELAY) return localRelay(n);
+  const conn = rnd(6); let here;
   try {
     const raw = unb(d.secret); n.key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
     n.room = 'open-chess/' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw))].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join('');
+    here = await seal(n, { id: myId(d), conn, on: true }); n.bye = await seal(n, { id: myId(d), conn, on: false });
     await mqttLib();
   } catch { if (n === net) { n.state = 'none'; drawLobby(); } return; }
   if (n !== net) return;
   setTimeout(() => { if (n === net && n.state === 'load') { n.state = 'slow'; drawLobby(); } }, 12000);
-  for (const url of RELAYS) {
-    const c = mqtt.connect(url, { protocolVersion: 5, clientId: 'sc' + rnd(9), reconnectPeriod: 2500, connectTimeout: 10000, keepalive: 30 }); n.clients.push(c);
-    c.on('connect', () => { if (n !== net) return; c.subscribe(d.host ? n.room + '/g/+' : n.room + '/h', { qos: 1 }); if (n.state !== 'full') n.state = 'ok'; n.sent ? emit(n, c) : push(); drawLobby(); });
-    c.on('message', async (_, buf) => {
-      try { const b = unb(buf.toString()), t = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, n.key, b.slice(12)); if (n === net) receive(JSON.parse(new TextDecoder().decode(t))); } catch { }
+  n.presence = `${n.room}/p/${myId(d)}`;
+  RELAYS.forEach((url, src) => {
+    const c = mqtt.connect(url, { protocolVersion: 5, clientId: 'sc' + rnd(9), reconnectPeriod: 2500, connectTimeout: 10000, keepalive: 30, will: { topic: n.presence, payload: n.bye, qos: 1, retain: true, properties: KEEP } }); n.clients.push(c);
+    const greet = () => c.publish(n.presence, here, { qos: 1, retain: true, properties: KEEP });
+    c.on('connect', () => {
+      if (n !== net) return; c.subscribe([n.room + '/p/+', ...(d.host ? [] : [n.room + '/h']), ...(d.host || d.watch ? [n.room + '/g/+'] : [])], { qos: 1 });
+      n.state = 'ok'; greet(); online(n, true); n.sent ? emit(n, c) : push();
+    });
+    c.on('packetreceive', p => { if (n.up && p.cmd !== 'connack') n.heard = Date.now(); });
+    c.on('close', () => { n.people.drop(src); if (n === net && n.up) online(n, n.clients.some(x => x !== c && x.connected)); });
+    c.on('message', async (topic, buf) => {
+      try {
+        const p = await unseal(n, buf.toString()); if (n !== net) return;
+        if (!topic.startsWith(n.room + '/p/')) return receive(p);
+        if (typeof p.id !== 'string' || topic !== `${n.room}/p/${p.id}`) return;
+        if (p.id === myId(d)) { if (!p.on && c.connected) greet(); return; } // the goodbye of an earlier connection of mine
+        n.people.set(p.id, src, p.conn, !!p.on); if (n.on) drawNet();
+      } catch { }
     });
     c.on('error', () => { });
-  }
+  });
 }
-function leave() { if (!net) return; const n = net; net = null; D.net = null; store(); history.replaceState(null, '', location.href.split('#')[0]); setTimeout(() => n.clients.forEach(c => c.end()), 2500); }
+function leave() {
+  if (!net) return; const n = net; net = null; D.net = null; store(); history.replaceState(null, '', location.href.split('#')[0]);
+  if (n.bye) n.clients.forEach(c => c.connected && c.publish(n.presence, n.bye, { qos: 1, retain: true, properties: KEEP }));
+  setTimeout(() => n.clients.forEach(c => c.end()), 2500);
+}
 function receive(p) {
   const n = net, d = n.d; if (typeof p?.u !== 'string' || !Number.isInteger(p.s) || !Number.isInteger(p.n)) return;
+  if (d.watch) return watching(p);
   if (d.host) { if (!d.guest) { d.guest = p.u; push(); } else if (d.guest !== p.u) return; }
   else {
-    if (p.guest && p.guest !== d.u) { n.state = 'full'; return drawLobby(); }
-    if (p.guest !== d.u) return; d.hw = !!p.hw; d.tc = Array.isArray(p.tc) && p.tc.length === 2 && p.tc.every(x => Number.isFinite(x) && x >= 0) ? p.tc : null;
+    if (p.guest && p.guest !== d.u) return watch(p);
+    if (p.guest !== d.u) return; d.hw = !!p.hw; d.tc = Online.clock(p.tc);
   }
   if (p.s <= n.last) return; n.last = p.s; n.peer = p;
   if (!n.on) return begin();
+  if (G.mode !== 'online') return;
   // rematch: starts once both want it, with colors swapped
-  if (G.mode === 'online' && G.result && (p.n === d.n + 1 || p.want === d.n + 1 && d.want === d.n + 1)) return next();
-  if (G.mode === 'online' && G.result) { if (rematchAsked() && !n.told) { n.told = true; toast('Your opponent wants a rematch.'); $$('#over [data-act=rematch]').forEach(b => b.textContent = 'Accept rematch'); } return render(); }
-  if (G.mode === 'online' && p.n === d.n) { G.theirs = flow(p.mine); sync(); }
+  if (G.result && (p.n === d.n + 1 || p.want === d.n + 1 && d.want === d.n + 1)) return next();
+  if (p.n === d.n) { G.theirs = flow(p.mine); resume(); if (!G.result) sync(); reply(); }
+  if (G.result) { if (rematchAsked() && !n.told) { n.told = true; toast('Your opponent wants a rematch.'); $$('#over [data-act=rematch]').forEach(b => b.textContent = 'Accept rematch'); } render(); }
 }
 const rematchAsked = () => !!net?.peer && net.peer.want === net.d.n + 1;
 function next() { const d = net.d; d.n++; d.mine = flow(); push(); begin(); }
 function askRematch() { if (!net) return toast('Your opponent is no longer connected.'); net.d.want = net.d.n + 1; if (rematchAsked()) return next(); push(); toast('Rematch offered.'); }
+const hostWhite = d => !!d.hw !== (d.n % 2 === 1); // color of whoever created the link
 function begin() {
   const n = net, d = n.d; n.on = true; n.told = false; if (n.peer.n > d.n) { d.n = n.peer.n; d.mine = flow(); }
   if (!n.sentOn) { n.sentOn = true; push(); }
-  const white = !!d.hw !== (d.n % 2 === 1); // color of whoever created the link
-  create({ mode: 'online', me: d.host === white ? 'w' : 'b', tc: d.tc, rated: true, gid: d.secret.slice(0, 8) + d.n, when: d.at });
+  create({ mode: 'online', me: d.host === hostWhite(d) ? 'w' : 'b', tc: d.tc, rated: true, gid: d.secret.slice(0, 8) + d.n, when: d.at });
   G.mine = d.mine = flow(d.mine); G.theirs = n.peer.n === d.n ? flow(n.peer.mine) : flow(); G.ready = true; D.cur = null; store();
-  show('game'); sound('start'); sync(true);
+  show('game'); sound('start'); resume(); sync(true); reply();
 }
-function setEnd(why) { if (G.result || !G.ready) return; G.mine.end = why; push(); endCheck(); }
+function setEnd(why) { if (G.result || !G.ready) return; const m = G.mine; m.end = why; m.at = last(); if (Online.CLAIMS.includes(why)) m.tries++; push(); endCheck(); }
 function endCheck() {
   for (const c of 'wb') {
-    const s = c === G.me ? G.mine : G.theirs, o = c === G.me ? G.theirs : G.mine, w = other(c); if (!s.end || G.result) continue;
-    if (!endCounts(s, o, c === G.me, last())) { if (s.end === 'claim' && !G.claimTold) { G.claimTold = true; toast('Your opponent claims a win on time, but your clock has not run out.'); } continue; }
-    const timed = x => G.pos.weak(ix(x)) ? finish(null, 'timeweak') : finish(x, 'time');
-    if (s.end === 'resign') finish(w, 'resign'); else if (s.end === 'flag') timed(w); else if (s.end === 'claim') timed(c);
-    else if (s.end === 'agreed') finish(null, 'agreed'); else finish(null, 'abort');
+    const s = c === G.me ? G.mine : G.theirs, o = c === G.me ? G.theirs : G.mine, w = other(c); if (!s.end || G.result || !Online.counts(s, o, c === G.me || G.mode === 'watch', last())) continue;
+    const timed = x => { G.clk[ix(other(x))] = 0; G.pos.weak(ix(x)) ? finish(null, 'timeweak') : finish(x, 'time'); };
+    ({ resign: () => finish(w, 'resign'), flag: () => timed(w), claim: () => timed(c), gone: () => finish(w, 'left'), left: () => finish(c, 'left'), agreed: () => finish(null, 'agreed'), abort: () => finish(null, 'abort') })[s.end]();
   }
 }
+// the opponent claims the win: concede it or turn it down
+function reply() {
+  if (G.mode !== 'online') return; const n = net, m = G.mine, t = G.theirs, at = Math.min(t.at ?? last(), last());
+  const clk = G.tc && at > 0 && (at % 2 ? 'b' : 'w') === G.me ? at === last() ? timeLeft(G.me) : G.recs[at - 1].clk[ix(G.me)] : null;
+  const yes = Online.answer(t, m, !!G.result, clk, Date.now() - n.gapAt < 15000 ? n.gap : 0); if (yes === null) return;
+  if (yes) return setEnd(t.end === 'claim' ? 'flag' : 'gone');
+  m.deny = t.tries; m.left = Math.round(timeLeft(G.me)); push(); if (!G.result) toast('Your opponent claimed the win, but you are still here: the game goes on.');
+}
+// my claim was turned down: back to the game
+function resume() {
+  if (!Online.denied(G.mine, G.theirs)) return; const over = G.result, r = ix(other(G.me)); G.mine.end = G.mine.at = null; push(); if (!over) return;
+  saved.pull(); D.hist = D.hist.filter(x => x.gid !== G.gid); G.result = G.review = null; cancel(); closeAll();
+  if (G.tc) { G.clk = last() ? [...G.recs.at(-1).clk] : [G.tc[0] * 1000, G.tc[0] * 1000]; if (turn() !== G.me && G.theirs.left !== null) G.clk[r] = Math.min(G.clk[r], G.theirs.left); }
+  G.t0 = performance.now(); view = last(); mark(); show('game'); toast('Your opponent is back: the game goes on.');
+}
 const offered = () => G.mode === 'online' && !G.result && G.theirs.offer === G.mine.m.length && last() > 1;
-function mark() { D.since = { gid: G.gid, n: last(), at: Date.now() }; store(); }
+function mark() { if (G.mode !== 'online') return; D.since = { gid: G.gid, n: last(), at: Date.now() }; store(); }
 function sync(first) {
   let n = 0, m0 = 0, st = null;
   while (!G.result && !st) {
@@ -654,13 +711,43 @@ function sync(first) {
   }
   endCheck(); if (G.result) return; render();
   if (offered() && G.told !== G.theirs.offer) { G.told = G.theirs.offer; toast('Your opponent offers a draw.'); }
-  if (n && turn() === G.me) runPremove();
+  if (n && duel() && turn() === G.me) runPremove();
 }
+
+/* watching: whoever opens the link once both seats are taken. They receive both states and publish only their presence */
+function watch(p) {
+  const n = net, d = n.d; d.watch = true; d.mine = undefined; store();
+  if (!window.LOCAL_RELAY) for (const c of n.clients) if (c.connected) { c.publish(`${n.room}/g/${d.u}`, '', { qos: 1, retain: true }); c.subscribe(n.room + '/g/+', { qos: 1 }); }
+  n.sent = null; toast('Both seats are taken: you are watching.'); watching(p);
+}
+function watching(p) {
+  const n = net; if (p.s <= (n.all.get(p.u)?.s ?? -1) || n.all.size >= 50 && !n.all.has(p.u)) return; n.all.set(p.u, p);
+  if ('hw' in p) n.host = p; const h = n.host; if (!h?.guest || p !== h && p.u !== h.guest) return;
+  const g = n.all.get(h.guest), mine = flow(h.mine), theirs = g?.n === h.n ? flow(g.mine) : flow();
+  const back = G.mode === 'watch' && G.result && ['time', 'timeweak', 'left'].includes(G.result.why) && (Online.denied(G.mine, theirs) || Online.denied(G.theirs, mine)), first = !n.on || n.n !== h.n || back;
+  if (first) {
+    n.on = true; n.n = h.n; create({ mode: 'watch', me: hostWhite(h) ? 'w' : 'b', tc: Online.clock(h.tc), rated: true, gid: n.d.secret.slice(0, 8) + h.n });
+    G.ready = true; G.mine = mine; G.theirs = theirs; show('game');
+  }
+  G.mine = mine; G.theirs = theirs; if (!G.result) sync(first);
+}
+
+/* who is connected, on screen */
+const awayFor = c => { const n = net; if (!n?.up || !['online', 'watch'].includes(G.mode)) return 0; const id = G.mode === 'online' ? c === G.me ? null : rivalId(n.d) : c === G.me ? 'h' : n.host?.guest, t = id ? n.people.away(id) : 0; return t > 4000 ? t : 0; };
+const canClaim = () => G.mode === 'online' && !G.result && last() > 1 && awayFor(other(G.me)) >= Online.AWAY;
+const watchers = () => net?.up && net.on ? net.people.others([myId(net.d), ...(net.d.watch ? ['h', net.host?.guest] : [rivalId(net.d)])]) : 0;
+let netShown = '';
+function drawNet() {
+  const k = net?.on ? [net.up, !!awayFor('w'), !!awayFor('b'), canClaim(), watchers()].join() : ''; if (k === netShown) return;
+  netShown = k; drawPlayers(); drawActs(); $('#status').textContent = statusText();
+}
+setInterval(drawNet, 1000);
+
 function drawLobby() {
   const el = $('#lobby'), on = D.setup.mode === 'online', w = net && !net.on, b = $('#start'); el.hidden = !on && !w; b.hidden = !!w; $('#timebox').hidden = $('#mode').hidden = !!w; if (w) $('#bots').hidden = $('#colorbox').hidden = $('#ratedbox').hidden = true;
   b.textContent = on ? 'Create link' : 'Start game';
-  if (!w) { el.innerHTML = on ? '<p>Create a link and send it to anyone: the first person to open it plays against you, no sign-up needed.</p>' : ''; return; }
-  const t = { load: 'Connecting…', slow: 'The connection is taking a while. Still trying.', none: 'Could not connect. Check your connection and reload the page.', full: 'This game already has two players.' }[net.state];
+  if (!w) { el.innerHTML = on ? '<p>Create a link and send it to anyone: the first person to open it plays against you, anyone after that can watch. No sign-up needed.</p>' : ''; return; }
+  const t = { load: 'Connecting…', slow: 'The connection is taking a while. Still trying.', none: 'Could not connect. Check your connection and reload the page.' }[net.state];
   el.innerHTML = (net.d.host ? `<p><b>Send this link to your opponent</b></p><input id="invite" readonly aria-label="Invite link"><div class="acts"><button id="copylink" class="main">Copy link</button></div><p>${t || 'Waiting for someone to open it. The game starts by itself: keep this page open.'}</p>` : `<p><b>${t || 'Joining the game…'}</b></p>${t ? '' : '<p>If nothing happens, whoever invited you needs to reopen their page.</p>'}`) + `<div class="acts"><button id="unlink">${net.d.host ? 'Cancel' : 'Leave'}</button></div>`;
   const i = $('#invite'); if (i) { i.value = linkOf(net.d); i.onclick = () => i.select(); $('#copylink').onclick = async () => { try { await navigator.clipboard.writeText(i.value); toast('Link copied.'); } catch { i.select(); toast('Select and copy the link.'); } }; }
   $('#unlink').onclick = () => { leave(); show('new'); };

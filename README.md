@@ -6,7 +6,7 @@ Chess in your browser. No sign-up, nothing to install.
 
 ## Features
 
-- **Play a friend through a link.** Create a game, send the link, and the first person to open it plays against you.
+- **Play a friend through a link.** Create a game, send the link, and the first person to open it plays against you. Anyone who opens it after that can watch.
 - **Play the computer.** Seven bots, from about 400 to 2200. The ratings are rough estimates, not calibrated against real players.
 - **Play on one screen.** Two players, with an optional board flip after each move.
 - **Full rules.** Castling, en passant, promotion, and draws by stalemate, threefold repetition, the 50-move rule and insufficient material.
@@ -32,6 +32,8 @@ The terminal prints the addresses to open. To play from another device on the sa
 
 There is no game server. Each browser publishes its own moves and checks that the opponent's moves are legal.
 
+You can see when your opponent disconnects. After a minute away you can claim the win. A claim, on time or for absence, is provisional: when the opponent's browser comes back it either concedes or turns the claim down, and then the game resumes. That way both players end up with the same result.
+
 | Where it runs | Moves travel through | Encryption |
 | --- | --- | --- |
 | Website | Two public MQTT brokers (EMQX and HiveMQ) | AES-GCM, with the key only in the link |
@@ -45,8 +47,10 @@ The players' browsers keep the clocks, so this suits friendly games, not tournam
 | --- | --- |
 | `public/engine.js` | Rules, search and evaluation |
 | `public/app.js` | Interface, game flow, review and online play |
-| `public/shared.js` | Saved data and online endings |
+| `public/shared.js` | Saved data shared between tabs |
 | `public/games.js` | PGN reading, saved reviews and backups |
+| `public/online.js` | Rules for online endings, and who is connected |
+| `public/mqtt.min.js` | [MQTT.js](https://github.com/mqttjs/MQTT.js) 5.10.1, unmodified (MIT) |
 | `public/data.js` | Bots, time controls, themes and openings |
 | `public/pieces.js` | Piece drawings |
 | `server.js` | Local server |
@@ -55,7 +59,7 @@ The players' browsers keep the clocks, so this suits friendly games, not tournam
 ## Tests
 
 ```
-npm test                  # rules (perft, draws, mates, openings), saved data, online endings, PGN, backups
+npm test                  # rules (perft, draws, mates, openings), saved data, PGN, backups, online endings, server
 node test/levels.js 6 12  # 12 games between the two strongest bots
 ```
 
