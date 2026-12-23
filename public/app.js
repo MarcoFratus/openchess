@@ -7,8 +7,8 @@ const FIG = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞' }, fig = s => s.r
 /* ---------- local storage ---------- */
 const KEY = 'openchess.v1';
 const D = { set: { theme: 'sea', sound: true, legal: true, premove: true, queen: false, confirm: true, flip: false }, setup: { mode: 'bot', bot: 1, time: 6, color: 'w', rated: false }, elo: { bullet: 800, blitz: 800, rapid: 800 }, hist: [], cur: null, net: null, since: null };
-try { const o = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('scacchi.v1')); if (o) for (const k in D) if (o[k]) D[k] = Array.isArray(o[k]) || ['cur', 'net', 'since'].includes(k) ? o[k] : { ...D[k], ...o[k] }; } catch { }
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { } };
+let disk; try { disk = localStorage; } catch { }
+const saved = openStore(disk, KEY, D, ['set', 'elo', 'hist'], 'scacchi.v1'), store = saved.save;
 
 /* ---------- engine in a worker ---------- */
 let worker, jobs = new Map(), jid = 0, noWorker = false;
@@ -109,7 +109,7 @@ async function botTurn() {
 }
 const WHY = { mate: 'by checkmate', resign: 'by resignation', time: 'on time', stalemate: 'by stalemate', repetition: 'by threefold repetition', fifty: 'by the 50-move rule', material: 'by insufficient material', agreed: 'by agreement', abort: 'game aborted', timeweak: 'by timeout: the opponent has no mating material' };
 function finish(winner, why) {
-  if (G.result) return;
+  if (G.result) return; saved.pull();
   if (running() && why !== 'time' && why !== 'timeweak') G.clk[ix(turn())] = timeLeft(turn());
   G.result = { winner, why }; premoves = []; sel = null; cancel();
   if (G.mode === 'online') { D.since = null; }
@@ -440,7 +440,7 @@ function drawEval(on) { const e = curEval(), el = $('#evalbar'); el.hidden = !(o
 function drawReview() {
   const el = $('#rev'), v = G.review; let acts = '';
   if (G.mode === 'free') {
-    el.innerHTML = '<p><b>Free board.</b> Move either side: the engine shows its three best lines.</p>' + (live?.end ? `<p>${live.end.type === 'mate' ? 'Checkmate.' : 'Draw' + WHY[live.end.type] + '.'}</p>` : [0, 1, 2].map(i => { const l = live?.lines[i]; return `<div class="line">${l ? `<b>${score(l)}</b><span>${fig(l.pv.join(' '))}</span>` : ''}</div>`; }).join('')) + (live?.lines[0] ? `<p><small>Depth ${live.lines[0].depth}</small></p>` : '');
+    el.innerHTML = '<p><b>Free board.</b> Move either side: the engine shows its three best lines.</p>' + (live?.end ? `<p>${live.end.type === 'mate' ? 'Checkmate.' : 'Draw ' + WHY[live.end.type] + '.'}</p>` : [0, 1, 2].map(i => { const l = live?.lines[i]; return `<div class="line">${l ? `<b>${score(l)}</b><span>${fig(l.pv.join(' '))}</span>` : ''}</div>`; }).join('')) + (live?.lines[0] ? `<p><small>Depth ${live.lines[0].depth}</small></p>` : '');
     acts = btn('reset', 'Reset') + btn('fen', 'Copy FEN') + btn('pgn', 'Copy PGN');
   } else if (!G.result) {
     el.innerHTML = '<p>Analysis opens once the game is over. To try out lines, use the free board.</p>'; if (G.idle || last() < 2 && G.mode !== 'online') acts = btn('free', 'Open free board', 'main');
@@ -524,7 +524,8 @@ $('#load').onsubmit = e => {
   try { const o = load($('#loadin').value); create({ mode: 'free', ...o }); $('#loadin').value = ''; show('review'); } catch (x) { err.textContent = x.message; }
 };
 $('#btn-settings').onclick = () => $('#settings').showModal();
-for (const k of ['sound', 'legal', 'premove', 'queen', 'confirm', 'flip']) { const i = $('#s-' + k); i.checked = D.set[k]; i.onchange = () => { D.set[k] = i.checked; store(); render(); }; }
+const SWITCHES = ['sound', 'legal', 'premove', 'queen', 'confirm', 'flip'], switches = () => SWITCHES.forEach(k => $('#s-' + k).checked = D.set[k]);
+switches(); for (const k of SWITCHES) { const i = $('#s-' + k); i.onchange = () => { D.set[k] = i.checked; store(); render(); }; }
 function theme() { const t = THEMES[D.set.theme] || THEMES.sea, r = document.documentElement.style; r.setProperty('--light', t[1]); r.setProperty('--dark', t[2]); $('#themes').innerHTML = Object.entries(THEMES).map(([k, [n, a, b]]) => `<button data-k="${k}" aria-pressed="${k === D.set.theme}"><i style="background:conic-gradient(${a} 25%,${b} 0 50%,${a} 0 75%,${b} 0) 0 0/34px 34px"></i>${n}</button>`).join(''); }
 $('#themes').onclick = e => { const b = e.target.closest('button'); if (b) { D.set.theme = b.dataset.k; store(); theme(); } };
 
@@ -615,9 +616,10 @@ function setEnd(why) { if (G.result || !G.ready) return; G.mine.end = why; push(
 function endCheck() {
   for (const c of 'wb') {
     const s = c === G.me ? G.mine : G.theirs, o = c === G.me ? G.theirs : G.mine, w = other(c); if (!s.end || G.result) continue;
+    if (!endCounts(s, o, c === G.me, last())) { if (s.end === 'claim' && !G.claimTold) { G.claimTold = true; toast('Your opponent claims a win on time, but your clock has not run out.'); } continue; }
     const timed = x => G.pos.weak(ix(x)) ? finish(null, 'timeweak') : finish(x, 'time');
     if (s.end === 'resign') finish(w, 'resign'); else if (s.end === 'flag') timed(w); else if (s.end === 'claim') timed(c);
-    else if (s.end === 'agreed' && o.offer === s.m.length) finish(null, 'agreed'); else if (s.end === 'abort' && last() < 2) finish(null, 'abort');
+    else if (s.end === 'agreed') finish(null, 'agreed'); else finish(null, 'abort');
   }
 }
 const offered = () => G.mode === 'online' && !G.result && G.theirs.offer === G.mine.m.length && last() > 1;
@@ -658,7 +660,24 @@ addEventListener('hashchange', () => { if (/^#[\w-]{43}$/.test(location.hash) &&
 
 /* ---------- startup ---------- */
 theme();
-if (D.cur) { create({ ...D.cur }); show('game'); toast('Game resumed where you left off.'); botTurn(); }
-else { preview(); show('new'); }
-connect();
+// changes saved by another tab
+addEventListener('storage', e => { if (e.key !== KEY || !saved.pull()) return; theme(); switches(); if (tab === 'history') drawHist(); if (!drag && !$('.promo')) render(); });
+// a saved game is resumed only if no other tab is playing it
+const tabs = window.BroadcastChannel && new BroadcastChannel(KEY), here = () => ({ cur: D.cur?.when, net: net?.d.secret });
+const openGames = () => new Promise(ok => {
+  const got = []; if (!tabs) return ok(got);
+  tabs.onmessage = e => { if (e.data === 'who') tabs.postMessage(here()); else got.push(e.data); };
+  tabs.postMessage('who'); setTimeout(() => ok(got), D.cur || D.net ? 200 : 0);
+});
+(async () => {
+  const asked = openGames(), cur = saved.release('cur'), old = saved.release('net');
+  preview(); show('new');
+  if (cur || old) {
+    const got = await asked, taken = old && got.some(x => x.net === old.secret);
+    if (cur && G.idle && !got.some(x => x.cur === cur.when)) { D.cur = cur; create({ ...cur }); show('game'); toast('Game resumed where you left off.'); botTurn(); }
+    if (taken && location.hash.slice(1) === old.secret) return toast('This game is already open in another tab.');
+    if (old && !taken && !net) D.net = old;
+  }
+  connect();
+})();
 }

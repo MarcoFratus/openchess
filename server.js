@@ -2,7 +2,7 @@
    Serves the game files and relays the moves. Everything stays in memory. */
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const PORT = +(process.argv[2] || 8080), HOST = process.env.HOST || '0.0.0.0', DIR = path.join(__dirname, 'public');
-const FILES = { 'index.html': 'text/html', 'style.css': 'text/css', 'engine.js': 'text/javascript', 'data.js': 'text/javascript', 'pieces.js': 'text/javascript', 'app.js': 'text/javascript' };
+const FILES = { 'index.html': 'text/html', 'style.css': 'text/css', 'engine.js': 'text/javascript', 'data.js': 'text/javascript', 'pieces.js': 'text/javascript', 'shared.js': 'text/javascript', 'app.js': 'text/javascript' };
 const rooms = new Map(); // id -> { v, h, g: Map, wait: Set, t }
 const room = id => { let r = rooms.get(id); if (!r) { if (rooms.size >= 500) return null; rooms.set(id, r = { v: 0, h: null, g: new Map(), wait: new Set() }); } r.t = Date.now(); return r; };
 setInterval(() => { for (const [id, r] of rooms) if (Date.now() - r.t > 1728e5) rooms.delete(id); }, 36e5).unref();
