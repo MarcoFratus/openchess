@@ -8,7 +8,8 @@ const tab=d=>{const D={set:{theme:'sea',sound:true},setup:{bot:1},elo:{blitz:800
  ok('the idle tab sees the new archive',a.D.hist.length,1);ok('... but does not take over the game',a.D.net,null);
  ok('nothing new to take over',a.pull(),false);a.D.hist.unshift({gid:2});a.D.elo.blitz+=10;a.save();b.save();ok('games from both tabs are kept',saved(d).hist.map(x=>x.gid),[2,1]);ok('rating changes add up',saved(d).elo.blitz,826);
  b.D.net.s=5;b.save();ok('changes inside a field are saved',saved(d).net.s,5);b.D.net=null;b.save();ok('leaving a game clears it',saved(d).net,null)}
-{const d=disk(),a=tab(d);a.D.cur={when:1};a.save();const b=tab(d);ok('a new tab reads the saved game',b.release('cur'),{when:1});b.save();ok('releasing it leaves it saved',saved(d).cur,{when:1})}
+{const d=disk(),a=tab(d);a.D.cur={when:1};a.save();const b=tab(d);ok('a new tab reads the saved game',b.release('cur'),{when:1});b.save();ok('releasing it leaves it saved',saved(d).cur,{when:1});
+ b.reclaim('cur',{when:1});b.D.cur=null;b.save();ok('a resumed game that ends at once is cleared',saved(d).cur,null)}
 {const d=disk({k:'{"set":{"sound":false}}'}),a=tab(d);ok('missing settings get defaults',a.D.set,{theme:'sea',sound:false})}
 {const d=disk({old:'{"elo":{"blitz":900}}'}),a=tab(d);a.save();ok('data under the old key is migrated',saved(d).elo.blitz,900)}
 {const d=disk({k:'broken'}),a=tab(d);a.save();ok('unreadable data falls back to defaults',saved(d).elo.blitz,800)}

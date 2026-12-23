@@ -5,7 +5,7 @@
   "description": "Chess in the browser: bots, clocks, game review and games through a link",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/engine.test.js && node test/shared.test.js"
+    "test": "node test/engine.test.js && node test/shared.test.js && node test/games.test.js"
   },
   "engines": { "node": ">=18" }
 }
